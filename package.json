@@ -1,0 +1,22 @@
+{
+  "name": "dailyreport",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "body-parser": "^2.2.2",
+    "dayjs": "^1.11.20",
+    "ejs": "^5.0.1",
+    "express": "^5.2.1",
+    "opn": "^5.5.0",
+    "simple-git": "^3.33.0"
+  }
+}

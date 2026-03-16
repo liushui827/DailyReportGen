@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Git Commit 日报生成器</title>
+    <link href="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.3.0/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { padding: 20px; background-color: #f8f9fa; position: relative; }
+        .github-star { position: absolute; top: 20px; right: 20px; z-index: 1000; }
+        .project-card { margin-bottom: 15px; border: 1px solid #dee2e6; padding: 15px; border-radius: 8px; background: white; }
+        .status-badge { font-size: 0.8em; margin-left: 10px; }
+        #logArea { height: 200px; overflow-y: auto; background: #212529; color: #0dcaf0; padding: 10px; font-family: monospace; border-radius: 4px; margin-top: 20px; }
+        .drop-zone { border: 2px dashed #ccc; padding: 10px; text-align: center; color: #888; border-radius: 8px; transition: all 0.3s; }
+        .drop-zone.active { border-color: #0d6efd; background: #e9ecef; color: #0d6efd; }
+        
+        /* 日历样式 */
+        .calendar-container { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075); margin-bottom: 20px; height: 420px; display: flex; flex-direction: column; overflow: hidden; }
+        .calendar-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; flex-grow: 1; align-content: start; }
+        .calendar-day-label { text-align: center; font-weight: bold; font-size: 0.75em; color: #6c757d; padding-bottom: 5px; }
+        .calendar-day { aspect-ratio: 1.2; border: 1px solid #eee; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; cursor: pointer; border-radius: 4px; font-size: 0.85em; min-height: 0; }
+        .calendar-day:hover { background-color: #f8f9fa; }
+        .calendar-day.today { border-color: #0d6efd; border-width: 2px; }
+        .calendar-day.has-data::after { content: ""; position: absolute; bottom: 4px; width: 6px; height: 6px; background-color: #198754; border-radius: 50%; }
+        .calendar-day.selected { background-color: #0d6efd; color: white; }
+        .calendar-day.other-month { color: #ccc; }
+        
+        .summary-display { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 0.125rem 0.25rem rgba(0, 0, 0, 0.075); height: 420px; display: flex; flex-direction: column; }
+        .summary-content { white-space: pre-wrap; font-family: monospace; background: #f8f9fa; padding: 15px; border-radius: 4px; border: 1px solid #dee2e6; flex-grow: 1; overflow-y: auto; font-size: 0.9em; }
+    </style>
+</head>
+<body>
+    <div class="github-star">
+        <a href="https://github.com/liushui827/DailyReport" target="_blank" class="btn btn-outline-dark btn-sm d-flex align-items-center">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-github me-2" viewBox="0 0 16 16">
+                <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8"/>
+            </svg>
+            Star on GitHub
+        </a>
+    </div>
+    <div class="container">
+        <h2 class="mb-4">Git Commit 日报生成器</h2>
+        
+        <form id="configForm">
+            <!-- 全局配置卡片 -->
+            <div class="card mb-4 shadow-sm">
+                <div class="card-header bg-primary text-white">
+                    <h5 class="mb-0">基础配置</h5>
+                </div>
+                <div class="card-body">
+                    <div class="row mb-3">
+                        <div class="col-md-3">
+                            <label class="form-label">开始日期</label>
+                            <input type="date" class="form-control" name="startDate" id="startDate" required>
+                        </div>
+                        <div class="col-md-3">
+                            <label class="form-label">结束日期</label>
+                            <input type="date" class="form-control" name="endDate" id="endDate" required>
+                        </div>
+                        <div class="col-md-4">
+                            <label class="form-label">报告输出目录</label>
+                            <div class="input-group">
+                                <input type="text" class="form-control" name="outputPath" id="outputPath" placeholder="粘贴目录路径或拖拽文件夹" required>
+                                <button class="btn btn-outline-secondary" type="button" onclick="openOutputDir()">打开</button>
+                            </div>
+                        </div>
+                        <div class="col-md-2">
+                            <label class="form-label">全局作者(可选)</label>
+                            <input type="text" class="form-control" name="globalAuthor" id="globalAuthor" placeholder="如: zhangsan">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 项目配置卡片 -->
+            <div class="card mb-4 shadow-sm">
+                <div class="card-header bg-success text-white">
+                    <h5 class="mb-0">项目配置</h5>
+                </div>
+                <div class="card-body">
+                    <div id="projectList">
+                        <!-- 项目条目将在此处动态添加 -->
+                    </div>
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-between mb-3">
+                <button type="button" class="btn btn-outline-primary" onclick="addProject()">+ 添加项目</button>
+                <button type="button" class="btn btn-primary" onclick="saveConfig()">保存配置</button>
+            </div>
+            <hr>
+            <div class="d-grid gap-2">
+                <button type="submit" class="btn btn-success btn-lg">开始提取并汇总</button>
+            </div>
+        </form>
+
+        <!-- 可视化总结区域 -->
+        <div id="summaryArea" class="row mt-4" style="display: none;">
+            <div class="col-md-5">
+                <div class="calendar-container">
+                    <div class="calendar-header">
+                        <button class="btn btn-sm btn-outline-secondary" onclick="changeMonth(-1)"><</button>
+                        <h6 id="calendarMonth" class="mb-0">2026年3月</h6>
+                        <button class="btn btn-sm btn-outline-secondary" onclick="changeMonth(1)">></button>
+                    </div>
+                    <div class="calendar-grid" id="calendarGrid">
+                        <!-- 日历由 JS 动态生成 -->
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-7">
+                <div class="summary-display">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h6 class="mb-0">当日总结 (<span id="selectedDateText">-</span>)</h6>
+                        <button class="btn btn-sm btn-success" onclick="copySummary()">一键复制</button>
+                    </div>
+                    <div id="summaryContent" class="summary-content">请从左侧选择有数据的日期</div>
+                </div>
+            </div>
+        </div>
+
+        <div id="logArea" style="display: none;">
+            <hr>
+            <h6>执行日志：</h6>
+            <div id="logContent"></div>
+        </div>
+    </div>
+
+    <script src="https://cdn.bootcdn.net/ajax/libs/dayjs/1.11.7/dayjs.min.js"></script>
+    <script>
+        let projectCount = 0;
+        let currentMonth = dayjs().startOf('month');
+        let summaryData = {};
+        let selectedDate = null;
+
+        function addProject(data = { name: '', path: '', branch: '', author: '' }) {
+            const id = projectCount++;
+            const html = `
+                <div class="project-card" id="project-${id}">
+                    <div class="row g-2 mb-2">
+                        <div class="col-12">
+                            <div class="drop-zone" id="drop-zone-${id}" 
+                                 ondragover="handleDragOver(event, ${id})" 
+                                 ondragleave="handleDragLeave(event, ${id})" 
+                                 ondrop="handleDrop(event, ${id})">
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light fw-bold">项目路径</span>
+                                    <input type="text" class="form-control path-input" placeholder="请【粘贴】本地项目绝对路径" name="projects[${id}][path]" value="${data.path || ''}" onchange="checkGitRepo(this, ${id})" required>
+                                    <input type="hidden" class="project-name-hidden" name="projects[${id}][name]" value="${data.name || ''}">
+                                    <button type="button" class="btn btn-outline-danger" onclick="removeProject(${id})">删除项目</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row g-2 align-items-center">
+                        <div class="col-md-4">
+                            <div class="input-group">
+                                <span class="input-group-text small">项目名称</span>
+                                <input type="text" class="form-control project-name-display" placeholder="自动填充" name="projects[${id}][name]" value="${data.name || ''}" required>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="input-group">
+                                <span class="input-group-text small">Git 分支</span>
+                                <select class="form-select branch-select" name="projects[${id}][branch]" required>
+                                    <option value="${data.branch || ''}">${data.branch || '选择分支'}</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="input-group">
+                                <span class="input-group-text small">独立作者</span>
+                                <input type="text" class="form-control" placeholder="默认用全局" name="projects[${id}][author]" value="${data.author || ''}">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            document.getElementById('projectList').insertAdjacentHTML('beforeend', html);
+            const newInput = document.querySelector(`#project-${id} .path-input`);
+            if (data.path) checkGitRepo(newInput, id);
+        }
+
+        function removeProject(id) {
+            document.getElementById(`project-${id}`).remove();
+        }
+
+        async function checkGitRepo(input, id) {
+            const pathValue = input.value;
+            if (!pathValue) return;
+            
+            try {
+                const res = await fetch('/api/check-git', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ path: pathValue })
+                });
+                const data = await res.json();
+                
+                const card = document.getElementById(`project-${id}`);
+                const nameInput = card.querySelector('.project-name-display');
+                const pathInput = card.querySelector('.path-input');
+                const branchSelect = card.querySelector('.branch-select');
+                
+                if (data.isGit) {
+                    if (!nameInput.value) nameInput.value = data.name;
+                    pathInput.classList.remove('is-invalid');
+                    pathInput.classList.add('is-valid');
+                    
+                    const oldBranch = branchSelect.value;
+                    branchSelect.innerHTML = data.branches.map(b => 
+                        `<option value="${b}" ${b === (oldBranch || data.current) ? 'selected' : ''}>${b}</option>`
+                    ).join('');
+                } else {
+                    pathInput.classList.remove('is-valid');
+                    pathInput.classList.add('is-invalid');
+                    branchSelect.innerHTML = '<option value="">无效路径</option>';
+                }
+            } catch (e) {
+                console.error('检测失败', e);
+            }
+        }
+
+        function handleDragOver(e, id) {
+            e.preventDefault();
+            document.getElementById(`drop-zone-${id}`).classList.add('active');
+        }
+        function handleDragLeave(e, id) {
+            document.getElementById(`drop-zone-${id}`).classList.remove('active');
+        }
+        function handleDrop(e, id) {
+            e.preventDefault();
+            document.getElementById(`drop-zone-${id}`).classList.remove('active');
+            
+            const files = e.dataTransfer.files;
+            if (files && files.length > 0) {
+                const pathInput = document.querySelector(`#project-${id} .path-input`);
+                if (files[0].path) {
+                    pathInput.value = files[0].path;
+                    checkGitRepo(pathInput, id);
+                } else {
+                    alert("检测到拖拽操作。若未自动填充路径，请直接【复制项目文件夹】后在此处【粘贴】即可。");
+                }
+            }
+        }
+
+        function renderCalendar() {
+            const grid = document.getElementById('calendarGrid');
+            const monthLabel = document.getElementById('calendarMonth');
+            
+            grid.innerHTML = '';
+            monthLabel.innerText = currentMonth.format('YYYY年MM月');
+
+            ['日', '一', '二', '三', '四', '五', '六'].forEach(day => {
+                const el = document.createElement('div');
+                el.className = 'calendar-day-label';
+                el.innerText = day;
+                grid.appendChild(el);
+            });
+
+            // 获取本月第一天是星期几 (0-6)
+            const firstDayOfMonth = currentMonth.startOf('month').day();
+            const daysInMonth = currentMonth.daysInMonth();
+
+            // 上个月补充：仅留白，不显示日期
+            for (let i = 0; i < firstDayOfMonth; i++) {
+                createDayElement('', 'empty');
+            }
+
+            // 本月：循环生成本月的每一天
+            const today = dayjs().format('YYYY-MM-DD');
+            for (let i = 1; i <= daysInMonth; i++) {
+                const dateStr = currentMonth.date(i).format('YYYY-MM-DD');
+                let className = '';
+                if (dateStr === today) className += ' today';
+                if (summaryData[dateStr]) className += ' has-data';
+                if (selectedDate === dateStr) className += ' selected';
+                
+                createDayElement(i, className, dateStr);
+            }
+
+            // 下个月补充：仅留白，不显示日期，保持 6 行 (42 格) 以防止高度塌陷
+            const totalCellsGenerated = grid.children.length - 7;
+            const remainingCells = 42 - totalCellsGenerated;
+            for (let i = 0; i < remainingCells; i++) {
+                createDayElement('', 'empty');
+            }
+        }
+
+        function createDayElement(day, className, dateStr = null) {
+            const el = document.createElement('div');
+            el.className = 'calendar-day ' + className;
+            el.innerText = day;
+            if (className === 'empty') {
+                el.style.cursor = 'default';
+                el.style.border = 'none';
+                el.style.background = 'transparent';
+            }
+            if (dateStr) {
+                el.onclick = () => selectDate(dateStr);
+            }
+            document.getElementById('calendarGrid').appendChild(el);
+        }
+
+        function changeMonth(delta) {
+            currentMonth = currentMonth.add(delta, 'month');
+            renderCalendar();
+        }
+
+        function selectDate(dateStr) {
+            selectedDate = dateStr;
+            document.getElementById('selectedDateText').innerText = dateStr;
+            const content = summaryData[dateStr] || '当日无提交记录';
+            document.getElementById('summaryContent').innerText = content;
+            renderCalendar();
+        }
+
+        async function copySummary() {
+            const content = document.getElementById('summaryContent').innerText;
+            if (!content || content === '请从左侧选择有数据的日期' || content === '当日无提交记录') {
+                return alert('无可复制的内容');
+            }
+            try {
+                await navigator.clipboard.writeText(content);
+                alert('已复制到剪贴板');
+            } catch (err) {
+                alert('复制失败');
+            }
+        }
+
+        function collectFormData() {
+            const formData = new FormData(document.getElementById('configForm'));
+            const data = {
+                startDate: formData.get('startDate'),
+                endDate: formData.get('endDate'),
+                outputPath: formData.get('outputPath'),
+                globalAuthor: formData.get('globalAuthor'),
+                projects: []
+            };
+
+            const projectCards = document.querySelectorAll('.project-card');
+            projectCards.forEach(card => {
+                const pathInput = card.querySelector('.path-input');
+                const nameInput = card.querySelector('.project-name-display');
+                const branchSelect = card.querySelector('.branch-select');
+                const authorInput = card.querySelector('input[name*="[author]"]');
+                
+                data.projects.push({
+                    name: nameInput.value || 'Unknown',
+                    path: pathInput.value,
+                    branch: branchSelect.value,
+                    author: authorInput.value
+                });
+            });
+            return data;
+        }
+
+        document.getElementById('configForm').onsubmit = async (e) => {
+            e.preventDefault();
+            const data = collectFormData();
+
+            document.getElementById('logArea').style.display = 'block';
+            document.getElementById('logContent').innerHTML = '正在处理中...<br>';
+            document.getElementById('summaryArea').style.display = 'none';
+
+            try {
+                const res = await fetch('/api/generate', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                const result = await res.json();
+                document.getElementById('logContent').innerHTML += `<pre>${result.logs}</pre>`;
+                if (result.success) {
+                    summaryData = result.summaryData || {};
+                    document.getElementById('summaryArea').style.display = 'flex';
+                    
+                    const datesWithData = Object.keys(summaryData).sort((a, b) => dayjs(b).unix() - dayjs(a).unix());
+                    if (datesWithData.length > 0) {
+                        selectedDate = datesWithData[0];
+                        currentMonth = dayjs(datesWithData[0]).startOf('month');
+                        selectDate(selectedDate);
+                    } else {
+                        renderCalendar();
+                    }
+
+                    alert('生成成功！报告已保存在：' + result.path);
+                } else {
+                    alert('生成失败：' + result.error);
+                }
+            } catch (err) {
+                console.error(err);
+                alert('请求出错');
+            }
+        };
+
+        async function openOutputDir() {
+            const path = document.getElementById('outputPath').value;
+            if (!path) return alert('请先输入目录路径');
+            await fetch('/api/open-dir', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ path })
+            });
+        }
+
+        async function saveConfig() {
+            const data = collectFormData();
+            try {
+                const res = await fetch('/api/save-config', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(data)
+                });
+                const result = await res.json();
+                if (result.success) {
+                    alert('配置已成功保存！');
+                } else {
+                    alert('保存失败：' + result.error);
+                }
+            } catch (e) {
+                alert('网络错误，保存失败');
+            }
+        }
+
+        window.onload = async () => {
+            try {
+                const res = await fetch('/api/config');
+                const config = await res.json();
+                
+                if (config.startDate) document.getElementById('startDate').value = config.startDate;
+                else {
+                    const now = new Date();
+                    const lastWeek = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+                    document.getElementById('startDate').value = lastWeek.toISOString().split('T')[0];
+                }
+
+                if (config.endDate) document.getElementById('endDate').value = config.endDate;
+                else document.getElementById('endDate').value = new Date().toISOString().split('T')[0];
+
+                document.getElementById('outputPath').value = config.outputPath || './reports';
+                document.getElementById('globalAuthor').value = config.globalAuthor || '';
+
+                if (config.projects && config.projects.length > 0) {
+                    config.projects.forEach(p => addProject(p));
+                } else {
+                    addProject();
+                }
+            } catch (e) {
+                addProject();
+            }
+            renderCalendar();
+        };
+    </script>
+</body>
+</html>
